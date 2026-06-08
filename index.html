@@ -1,0 +1,1403 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VR教室</title>
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <link rel="stylesheet" href="./style.css" />
+  <script src="./script.js" defer></script>
+</head>
+
+<body>
+
+<div id="vrModeBadge" class="vr-mode-badge">
+  <strong>眼镜 VR 模式</strong>
+  <span>点击右下角按钮进入双眼/眼镜视角；相机已避开后排黑影</span>
+</div>
+<button id="gogglesVRBtn" class="goggles-vr-btn" type="button">进入眼镜 VR</button>
+
+<a-scene background="color: #e9e9e6" vr-mode-ui="enabled: true" device-orientation-permission-ui="enabled: true" webxr="optionalFeatures: local-floor, bounded-floor; referenceSpaceType: local-floor">
+
+  <!-- ================= 材质资源：把你的图片放进 ./assets 文件夹即可 ================= -->
+  <a-assets>
+    <!-- GLB 模型：已整合进 ./assets 文件夹 -->
+    <a-asset-item id="chairModel" src="./assets/chair.glb"></a-asset-item>
+    <a-asset-item id="deskModel" src="./assets/desk.glb"></a-asset-item>
+
+    <!-- 墙面贴图 -->
+    <img id="wallTexture" src="./assets/wall.jpg" crossorigin="anonymous" />
+
+    <!-- 地面 PBR 贴图 -->
+    <img id="colorFloorTexture" src="./assets/floorColor.jpg" crossorigin="anonymous" />
+    <img id="AOFloorTexture" src="./assets/floorAO.jpg" crossorigin="anonymous" />
+    <img id="roughnessFloorTexture" src="./assets/floorRoughness.jpg" crossorigin="anonymous" />
+    <img id="metalnessFloorTexture" src="./assets/floorMetalness.jpg" crossorigin="anonymous" />
+    <img id="normalFloorTexture" src="./assets/floorNormal.jpg" crossorigin="anonymous" />
+    <img id="displacementFloorTexture" src="./assets/floorDisplacement.jpg" crossorigin="anonymous" />
+
+    <!-- 课桌专用木纹贴图：由 canvas 动态生成，更明显、更接近浅木色桌面 -->
+    <canvas id="deskWoodTexture" width="1024" height="1024"></canvas>
+  </a-assets>
+
+  <script>
+    // =========================
+    // 动态生成课桌木纹贴图
+    // 调整为：木纹颜色更深一些，同时保留明显、真实的木质层次
+    // =========================
+    function generateDeskWoodTexture() {
+      const canvas = document.getElementById('deskWoodTexture');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+
+      // 更浅的浅木色底
+      const bg = ctx.createLinearGradient(0, 0, w, h);
+      bg.addColorStop(0, '#dcc2a3');
+      bg.addColorStop(0.28, '#e6cfb3');
+      bg.addColorStop(0.55, '#d7b893');
+      bg.addColorStop(0.8, '#e2c6a6');
+      bg.addColorStop(1, '#cfaa7e');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      // 大范围柔和纵向色带，形成真实板材层次
+      for (let i = 0; i < 34; i++) {
+        const y = Math.random() * h;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= w; x += 32) {
+          const offset = Math.sin((x / 120) + i * 0.55) * (7 + Math.random() * 6);
+          ctx.lineTo(x, y + offset);
+        }
+        ctx.strokeStyle = `rgba(126, 88, 52, ${0.13 + Math.random() * 0.10})`;
+        ctx.lineWidth = 10 + Math.random() * 10;
+        ctx.stroke();
+      }
+
+      // 主木纹线：更清晰
+      for (let i = 0; i < 110; i++) {
+        const y = i * (h / 110) + (Math.random() * 8 - 4);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= w; x += 22) {
+          const offset = Math.sin((x / 75) + i * 0.45) * (3 + Math.random() * 3);
+          ctx.lineTo(x, y + offset);
+        }
+        ctx.strokeStyle = `rgba(102, 70, 40, ${0.18 + Math.random() * 0.16})`;
+        ctx.lineWidth = 1.6 + Math.random() * 1.8;
+        ctx.stroke();
+      }
+
+      // 更细的高光纹理线，增强真实感
+      for (let i = 0; i < 120; i++) {
+        const y = Math.random() * h;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= w; x += 20) {
+          const offset = Math.sin((x / 95) + i * 0.7) * (2 + Math.random() * 2);
+          ctx.lineTo(x, y + offset);
+        }
+        ctx.strokeStyle = `rgba(245, 232, 214, ${0.04 + Math.random() * 0.05})`;
+        ctx.lineWidth = 0.8 + Math.random() * 0.8;
+        ctx.stroke();
+      }
+
+      // 细碎噪点
+      for (let i = 0; i < 2200; i++) {
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        const ww = 5 + Math.random() * 14;
+        const hh = 0.8 + Math.random() * 1.8;
+        ctx.fillStyle = `rgba(116, 82, 48, ${0.05 + Math.random() * 0.06})`;
+        ctx.fillRect(x, y, ww, hh);
+      }
+
+      // 少量结疤感
+      for (let i = 0; i < 12; i++) {
+        const x = Math.random() * (w - 140) + 70;
+        const y = Math.random() * (h - 120) + 60;
+
+        ctx.beginPath();
+        ctx.ellipse(x, y, 18 + Math.random() * 18, 7 + Math.random() * 10, Math.random(), 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(111, 78, 45, ${0.11 + Math.random() * 0.09})`;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.ellipse(x, y, 8 + Math.random() * 8, 3 + Math.random() * 4, Math.random(), 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(82, 55, 30, ${0.14 + Math.random() * 0.10})`;
+        ctx.fill();
+      }
+    }
+
+    window.addEventListener('load', generateDeskWoodTexture);
+  </script>
+
+  <!-- 使用说明：
+       1. 椅子模型已整合到 ./assets/chair.glb，不需要手动改路径
+       2. 当前已把方向修正为直接使用 rotY；如果你后续更换别的模型，再按需要调 rotation
+       3. 当前椅子缩放已调为 scale="0.03 0.03 0.03"，并且已覆盖为更接近照片的黑色塑料材质
+  -->
+
+  <!-- 相机与控制 -->
+  <a-entity position="0 1.65 12.35">
+    <a-camera wasd-controls look-controls>
+      <a-cursor color="#333"></a-cursor>
+    </a-camera>
+  </a-entity>
+
+  <!-- 环境光 -->
+  <a-entity light="type: ambient; intensity: 0.75"></a-entity>
+  <a-entity light="type: directional; intensity: 0.6" position="0 8 6"></a-entity>
+
+  <!-- ================= 教室主体空间 ================= -->
+
+  <!-- 木地板：使用 assets 中的地面贴图材质 -->
+  <a-plane 
+    position="0 0 0" 
+    rotation="-90 0 0" 
+    width="18" 
+    height="28"
+    material="
+      src: #colorFloorTexture;
+      repeat: 5 8;
+      offset: 0 -0.25;
+      roughnessMap: #roughnessFloorTexture;
+      metalnessMap: #metalnessFloorTexture;
+      normalMap: #normalFloorTexture;
+      ambientOcclusionMap: #AOFloorTexture;
+      roughness: 0.85;
+      metalness: 0.05">
+  </a-plane>
+
+
+  <!-- 后墙 / 前墙 / 左右墙：使用 assets 中的 wallTexture 墙面贴图 -->
+  <a-box position="0 3.6 -14" width="18" height="7.2" depth="0.25"
+         color="#ffffff"
+         material="src: #wallTexture; repeat: 6 2.5; roughness: 0.9"></a-box>
+  <a-box position="0 3.6 14" width="18" height="7.2" depth="0.25"
+         color="#ffffff"
+         material="src: #wallTexture; repeat: 6 2.5; roughness: 0.9"></a-box>
+  <a-box position="-9 3.6 0" width="0.25" height="7.2" depth="28"
+         color="#ffffff"
+         material="src: #wallTexture; repeat: 8 2.5; roughness: 0.9"></a-box>
+  <a-box position="9 3.6 0" width="0.25" height="7.2" depth="28"
+         color="#ffffff"
+         material="src: #wallTexture; repeat: 8 2.5; roughness: 0.9"></a-box>
+
+  <!-- 天花板：从原来的 y=6.05 升到 y=7.25 -->
+  <a-box position="0 7.25 0" width="18" height="0.25" depth="28" color="#f4f4f1"></a-box>
+
+
+
+  <!-- 天花板架空层：横向三条吊顶块，并整体下移一点 -->
+  <a-entity id="ceiling-raised-blocks">
+    <!-- 后侧横向架空层长方体 -->
+    <a-box position="0 6.70 -7.2" width="15.8" height="0.36" depth="1.35" color="#e9e9e4" material="roughness: 0.75"></a-box>
+    <a-box position="0 6.50 -7.2" width="15.9" height="0.05" depth="1.40" color="#cfcfca" material="roughness: 0.8"></a-box>
+
+    <!-- 中央横向架空层长方体 -->
+    <a-box position="0 6.70 0" width="15.8" height="0.36" depth="1.35" color="#e9e9e4" material="roughness: 0.75"></a-box>
+    <a-box position="0 6.50 0" width="15.9" height="0.05" depth="1.40" color="#cfcfca" material="roughness: 0.8"></a-box>
+
+    <!-- 前侧横向架空层长方体 -->
+    <a-box position="0 6.70 7.2" width="15.8" height="0.36" depth="1.35" color="#e9e9e4" material="roughness: 0.75"></a-box>
+    <a-box position="0 6.50 7.2" width="15.9" height="0.05" depth="1.40" color="#cfcfca" material="roughness: 0.8"></a-box>
+  </a-entity>
+
+  <!-- 白色竖纹墙面：模拟照片中的细竖纹 -->
+  <a-entity id="wall-stripes">
+    <script>
+      AFRAME.registerComponent('wall-stripes', {
+        init: function () {
+          const scene = this.el;
+
+          // 左右墙竖纹
+          for (let z = -13; z <= 13; z += 0.14) {
+            const leftStripe = document.createElement('a-box');
+            leftStripe.setAttribute('position', `-8.86 3.6 ${z}`);
+            leftStripe.setAttribute('width', '0.008');
+            leftStripe.setAttribute('height', '6.9');
+            leftStripe.setAttribute('depth', '0.035');
+            leftStripe.setAttribute('color', '#eeeeeb');
+            scene.appendChild(leftStripe);
+
+            const rightStripe = document.createElement('a-box');
+            rightStripe.setAttribute('position', `8.86 3.6 ${z}`);
+            rightStripe.setAttribute('width', '0.008');
+            rightStripe.setAttribute('height', '6.9');
+            rightStripe.setAttribute('depth', '0.035');
+            rightStripe.setAttribute('color', '#eeeeeb');
+            scene.appendChild(rightStripe);
+          }
+
+          // 前墙和后墙竖纹：让后面的墙也和两边墙一样有细密竖条纹
+          for (let x = -8; x <= 8; x += 0.14) {
+            // 前墙竖纹，靠近讲台和幕布的一面
+            const frontStripe = document.createElement('a-box');
+            frontStripe.setAttribute('position', `${x} 3.6 -13.86`);
+            frontStripe.setAttribute('width', '0.009');
+            frontStripe.setAttribute('height', '6.9');
+            frontStripe.setAttribute('depth', '0.03');
+            frontStripe.setAttribute('color', '#eeeeeb');
+            scene.appendChild(frontStripe);
+
+            // 后墙竖纹，靠近相机视角后方的一面
+            const backStripe = document.createElement('a-box');
+            backStripe.setAttribute('position', `${x} 3.6 13.86`);
+            backStripe.setAttribute('width', '0.009');
+            backStripe.setAttribute('height', '6.9');
+            backStripe.setAttribute('depth', '0.03');
+            backStripe.setAttribute('color', '#eeeeeb');
+            scene.appendChild(backStripe);
+          }
+        }
+      });
+    </script>
+  </a-entity>
+  <a-entity wall-stripes></a-entity>
+
+
+  <!-- 后墙白板：再次整体下移一些 -->
+  <a-box position="0 3.05 13.74"
+         width="17.4" height="2.9" depth="0.06"
+         color="#f9f9f7"
+         material="roughness: 0.82"></a-box>
+  <!-- 白板外框 -->
+  <a-box position="0 4.52 13.72" width="17.6" height="0.06" depth="0.08" color="#d7d7d2"></a-box>
+  <a-box position="0 1.58 13.72" width="17.6" height="0.06" depth="0.08" color="#d7d7d2"></a-box>
+  <a-box position="-8.78 3.05 13.72" width="0.06" height="3.0" depth="0.08" color="#d7d7d2"></a-box>
+  <a-box position="8.78 3.05 13.72" width="0.06" height="3.0" depth="0.08" color="#d7d7d2"></a-box>
+  <!-- 白板笔托 -->
+  <a-box position="0 1.48 13.62" width="9.2" height="0.06" depth="0.16" color="#ecece7"></a-box>
+
+  <!-- 白板上的小海报：参考照片，分成左右两组，尺寸不完全一致但整体整齐 -->
+  <a-entity id="whiteboard-poster-collage">
+    <script>
+      AFRAME.registerComponent('poster-collage', {
+        init: function () {
+          const scene = this.el;
+          const z = 13.655;
+
+          function addPoster(x, y, w, h, baseColor, innerColor, rot = 0) {
+            const poster = document.createElement('a-entity');
+            poster.setAttribute('position', `${x} ${y} ${z}`);
+            poster.setAttribute('rotation', `0 0 ${rot}`);
+
+            // 白色纸张底
+            const paper = document.createElement('a-box');
+            paper.setAttribute('position', '0 0 0');
+            paper.setAttribute('width', w);
+            paper.setAttribute('height', h);
+            paper.setAttribute('depth', '0.025');
+            paper.setAttribute('color', baseColor);
+            paper.setAttribute('material', 'roughness: 0.86');
+            poster.appendChild(paper);
+
+            // 中间图片/色块，模拟照片里不同作品小图
+            const img = document.createElement('a-box');
+            img.setAttribute('position', `0 ${h * 0.08} -0.018`);
+            img.setAttribute('width', w * 0.72);
+            img.setAttribute('height', h * 0.52);
+            img.setAttribute('depth', '0.012');
+            img.setAttribute('color', innerColor);
+            img.setAttribute('material', 'roughness: 0.75');
+            poster.appendChild(img);
+
+            // 上方标题线
+            const title = document.createElement('a-box');
+            title.setAttribute('position', `0 ${h * 0.36} -0.026`);
+            title.setAttribute('width', w * 0.62);
+            title.setAttribute('height', '0.025');
+            title.setAttribute('depth', '0.008');
+            title.setAttribute('color', '#cfcfcf');
+            poster.appendChild(title);
+
+            // 下方两条文字线
+            const line1 = document.createElement('a-box');
+            line1.setAttribute('position', `0 ${-h * 0.29} -0.026`);
+            line1.setAttribute('width', w * 0.70);
+            line1.setAttribute('height', '0.018');
+            line1.setAttribute('depth', '0.008');
+            line1.setAttribute('color', '#d8d8d8');
+            poster.appendChild(line1);
+
+            const line2 = document.createElement('a-box');
+            line2.setAttribute('position', `0 ${-h * 0.39} -0.026`);
+            line2.setAttribute('width', w * 0.48);
+            line2.setAttribute('height', '0.018');
+            line2.setAttribute('depth', '0.008');
+            line2.setAttribute('color', '#dedede');
+            poster.appendChild(line2);
+
+            scene.appendChild(poster);
+          }
+
+          // 左侧海报组：参考图左边那一组，小纸张比较密集
+          const leftGroup = [
+            [-6.9, 3.88, 0.52, 0.62, '#fafafa', '#e5e5e5', -2],
+            [-6.25, 3.90, 0.52, 0.62, '#ffffff', '#d8dce8', 1],
+            [-5.6, 3.87, 0.52, 0.62, '#f9f9f9', '#b7bcc9', 0],
+            [-4.95, 3.86, 0.52, 0.62, '#ffffff', '#4d5360', 2],
+            [-4.3, 3.85, 0.52, 0.62, '#f8f8f8', '#20242c', 0],
+
+            [-6.9, 3.18, 0.52, 0.62, '#ffffff', '#e2e2e2', 1],
+            [-6.25, 3.18, 0.52, 0.62, '#fafafa', '#f4d4c9', 0],
+            [-5.6, 3.17, 0.52, 0.62, '#ffffff', '#d3d3d3', -1],
+            [-4.95, 3.17, 0.52, 0.62, '#f8f8f8', '#303641', 1],
+            [-4.3, 3.16, 0.52, 0.62, '#ffffff', '#111722', -1],
+
+            [-6.58, 2.48, 0.50, 0.58, '#ffffff', '#ececec', 0],
+            [-5.92, 2.47, 0.50, 0.58, '#fafafa', '#c24f42', -2],
+            [-5.26, 2.47, 0.50, 0.58, '#ffffff', '#eeeeee', 1],
+            [-4.60, 2.46, 0.50, 0.58, '#ffffff', '#242a34', 0]
+          ];
+
+          // 中间少量零散小纸张，参考照片中两组之间不是完全空白
+          const middleGroup = [
+            [-1.25, 3.75, 0.42, 0.48, '#ffffff', '#dadada', 0],
+            [-0.62, 3.74, 0.42, 0.48, '#f9f9f9', '#c7d6cb', 1],
+            [-0.05, 3.50, 0.38, 0.44, '#ffffff', '#b9b9b9', -1]
+          ];
+
+          // 右侧海报组：参考图右边更大的一组，蓝绿黑色块更多
+          const rightGroup = [
+            [1.10, 3.90, 0.52, 0.62, '#ffffff', '#f0f0f0', -1],
+            [1.75, 3.90, 0.52, 0.62, '#fafafa', '#b7c5a9', 0],
+            [2.40, 3.88, 0.52, 0.62, '#ffffff', '#243244', 1],
+            [3.05, 3.90, 0.52, 0.62, '#f8f8f8', '#1b1f28', -1],
+            [3.70, 3.88, 0.52, 0.62, '#ffffff', '#6b8fa8', 0],
+            [4.35, 3.86, 0.52, 0.62, '#fafafa', '#d8e7c6', 2],
+
+            [1.10, 3.20, 0.52, 0.62, '#ffffff', '#d9d9d9', 0],
+            [1.75, 3.20, 0.52, 0.62, '#ffffff', '#a9c4df', -1],
+            [2.40, 3.18, 0.52, 0.62, '#f8f8f8', '#2f455d', 1],
+            [3.05, 3.18, 0.52, 0.62, '#ffffff', '#6f91c5', 0],
+            [3.70, 3.17, 0.52, 0.62, '#fafafa', '#1c2735', -2],
+            [4.35, 3.16, 0.52, 0.62, '#ffffff', '#9cc0da', 1],
+
+            [1.42, 2.50, 0.50, 0.58, '#ffffff', '#eaeaea', 0],
+            [2.06, 2.49, 0.50, 0.58, '#fafafa', '#c6d8f2', 1],
+            [2.70, 2.48, 0.50, 0.58, '#ffffff', '#294563', 0],
+            [3.34, 2.48, 0.50, 0.58, '#ffffff', '#74a4c9', -1],
+            [3.98, 2.47, 0.50, 0.58, '#fafafa', '#e5e5e5', 2],
+            [4.62, 2.47, 0.50, 0.58, '#ffffff', '#9ab7c8', 0]
+          ];
+
+          [...leftGroup, ...middleGroup, ...rightGroup].forEach(p => {
+            addPoster(p[0], p[1], p[2], p[3], p[4], p[5], p[6]);
+          });
+        }
+      });
+    </script>
+  </a-entity>
+  <a-entity poster-collage></a-entity>
+
+  <!-- ================= 窗户 ================= -->
+
+  <!-- 真实感窗户：已向天花板方向增加一格，并加入玻璃、窗框、分隔条、窗台、窗外天空和树影 -->
+  <a-entity id="realistic-windows">
+    <script>
+      AFRAME.registerComponent('realistic-windows', {
+        init: function () {
+          const scene = this.el;
+
+          function addBox(parent, position, size, color, material = '') {
+            const box = document.createElement('a-box');
+            box.setAttribute('position', position);
+            box.setAttribute('width', size[0]);
+            box.setAttribute('height', size[1]);
+            box.setAttribute('depth', size[2]);
+            box.setAttribute('color', color);
+            if (material) box.setAttribute('material', material);
+            parent.appendChild(box);
+            return box;
+          }
+
+          function addPlane(parent, position, rotation, width, height, color, material = '') {
+            const plane = document.createElement('a-plane');
+            plane.setAttribute('position', position);
+            plane.setAttribute('rotation', rotation);
+            plane.setAttribute('width', width);
+            plane.setAttribute('height', height);
+            plane.setAttribute('color', color);
+            if (material) plane.setAttribute('material', material);
+            parent.appendChild(plane);
+            return plane;
+          }
+
+          function createSideWindow(x, z, side) {
+            const group = document.createElement('a-entity');
+            group.setAttribute('position', `0 0 0`);
+
+            const insideX = x;
+            const outsideX = x > 0 ? 9.06 : -9.06;
+            const frameColor = '#f5f5f2';
+            const frameShadow = '#b9b9b3';
+            const glassMat = 'transparent: true; opacity: 0.52; roughness: 0.15; metalness: 0.05';
+
+            // 窗外天空底色，让窗户看起来不是单纯蓝色块
+            addBox(group, `${outsideX} 3.85 ${z}`, [0.035, 3.75, 4.35], '#a9d7f2');
+            addBox(group, `${outsideX} 2.35 ${z}`, [0.04, 0.75, 4.35], '#86b86b');
+
+            // 远处树影
+            for (let i = -1.6; i <= 1.6; i += 1.05) {
+              const treeZ = z + i;
+              addBox(group, `${outsideX} 2.55 ${treeZ}`, [0.055, 0.5, 0.08], '#6f8f55');
+              const leaf = document.createElement('a-sphere');
+              leaf.setAttribute('position', `${outsideX} 3.05 ${treeZ}`);
+              leaf.setAttribute('radius', '0.34');
+              leaf.setAttribute('color', '#6fa35f');
+              leaf.setAttribute('scale', '0.18 1 1');
+              group.appendChild(leaf);
+            }
+
+            // 玻璃主体
+            addBox(group, `${insideX} 3.65 ${z}`, [0.06, 3.45, 4.25], '#cfeeff', glassMat);
+
+            // 外框：上下左右
+            addBox(group, `${insideX} 5.4 ${z}`, [0.12, 0.11, 4.45], frameColor);
+            addBox(group, `${insideX} 1.9 ${z}`, [0.12, 0.11, 4.45], frameColor);
+            addBox(group, `${insideX} 3.65 ${z - 2.18}`, [0.12, 3.6, 0.11], frameColor);
+            addBox(group, `${insideX} 3.65 ${z + 2.18}`, [0.12, 3.6, 0.11], frameColor);
+
+            // 中间竖向窗框，形成多扇窗
+            addBox(group, `${insideX} 3.65 ${z - 0.72}`, [0.13, 3.5, 0.08], frameColor);
+            addBox(group, `${insideX} 3.65 ${z + 0.72}`, [0.13, 3.5, 0.08], frameColor);
+
+            // 横向分隔条：增加上方一格窗户后，改为上下两道横框
+            addBox(group, `${insideX} 3.2 ${z}`, [0.13, 0.08, 4.3], frameColor);
+            addBox(group, `${insideX} 4.35 ${z}`, [0.13, 0.08, 4.3], frameColor);
+
+            // 窗框阴影线，增强立体感
+            const shadowX = x > 0 ? insideX - 0.035 : insideX + 0.035;
+            addBox(group, `${shadowX} 1.82 ${z}`, [0.035, 0.06, 4.48], frameShadow);
+            addBox(group, `${shadowX} 5.48 ${z}`, [0.035, 0.06, 4.48], '#ffffff');
+
+            // 白色升降卷拉式窗帘：顶部卷轴盒 + 略微下拉的帘面
+            const blindX = x > 0 ? insideX - 0.03 : insideX + 0.03;
+            addBox(group, `${blindX} 5.72 ${z}`, [0.24, 0.22, 4.38], '#fcfcfb');
+            addBox(group, `${blindX} 5.68 ${z - 2.05}`, [0.08, 0.12, 0.12], '#e9e9e6');
+            addBox(group, `${blindX} 5.68 ${z + 2.05}`, [0.08, 0.12, 0.12], '#e9e9e6');
+            addBox(group, `${blindX} 5.0 ${z}`, [0.03, 1.05, 4.02], '#fffefa', 'transparent: true; opacity: 0.94');
+            addBox(group, `${blindX} 4.45 ${z}`, [0.05, 0.04, 4.06], '#deded8');
+            addBox(group, `${blindX} 4.42 ${z}`, [0.012, 0.56, 0.012], '#d8d8d2');
+
+            // 窗台
+            addBox(group, `${insideX} 1.68 ${z}`, [0.45, 0.13, 4.6], '#eeeeea');
+            addBox(group, `${insideX} 1.57 ${z}`, [0.32, 0.08, 4.45], '#cfcfc8');
+
+            // 玻璃反光斜线：用白色半透明细条表示
+            const shine1 = document.createElement('a-box');
+            shine1.setAttribute('position', `${x > 0 ? insideX - 0.04 : insideX + 0.04} 4.25 ${z - 0.85}`);
+            shine1.setAttribute('rotation', '0 0 25');
+            shine1.setAttribute('width', '0.025');
+            shine1.setAttribute('height', '1.95');
+            shine1.setAttribute('depth', '0.035');
+            shine1.setAttribute('color', '#ffffff');
+            shine1.setAttribute('material', 'transparent: true; opacity: 0.38');
+            group.appendChild(shine1);
+
+            const shine2 = document.createElement('a-box');
+            shine2.setAttribute('position', `${x > 0 ? insideX - 0.04 : insideX + 0.04} 4.0 ${z + 1.15}`);
+            shine2.setAttribute('rotation', '0 0 25');
+            shine2.setAttribute('width', '0.025');
+            shine2.setAttribute('height', '1.45');
+            shine2.setAttribute('depth', '0.035');
+            shine2.setAttribute('color', '#ffffff');
+            shine2.setAttribute('material', 'transparent: true; opacity: 0.3');
+            group.appendChild(shine2);
+
+            scene.appendChild(group);
+          }
+
+          // 左右墙各三组大窗户
+          [-8, 0, 8].forEach(z => {
+            createSideWindow(-8.88, z, 'left');
+            createSideWindow(8.88, z, 'right');
+          });
+        }
+      });
+    </script>
+  </a-entity>
+  <a-entity realistic-windows></a-entity>
+
+  <!-- ================= 两侧墙窗户中间海报 ================= -->
+  <a-entity id="side-wall-posters">
+    <script>
+      AFRAME.registerComponent('side-wall-posters', {
+        init: function () {
+          const scene = this.el;
+
+          function addPoster(side, z, y, h, w, paperColor, artColor, accentColor, rot = 0) {
+            const x = side === 'left' ? -8.73 : 8.73;
+            const poster = document.createElement('a-entity');
+            poster.setAttribute('position', `${x} ${y} ${z}`);
+            poster.setAttribute('rotation', `0 0 ${rot}`);
+
+            // 纸张底板：贴在侧墙表面
+            const paper = document.createElement('a-box');
+            paper.setAttribute('position', '0 0 0');
+            paper.setAttribute('width', '0.028');
+            paper.setAttribute('height', h);
+            paper.setAttribute('depth', w);
+            paper.setAttribute('color', paperColor);
+            paper.setAttribute('material', 'roughness: 0.92');
+            poster.appendChild(paper);
+
+            // 主视觉色块
+            const art = document.createElement('a-box');
+            art.setAttribute('position', '0 0.05 0');
+            art.setAttribute('width', '0.016');
+            art.setAttribute('height', (h * 0.50).toFixed(3));
+            art.setAttribute('depth', (w * 0.60).toFixed(3));
+            art.setAttribute('color', artColor);
+            art.setAttribute('material', 'roughness: 0.82');
+            poster.appendChild(art);
+
+            // 顶部色条，让海报更丰富
+            const band = document.createElement('a-box');
+            band.setAttribute('position', `0 ${(h * 0.37).toFixed(3)} 0`);
+            band.setAttribute('width', '0.012');
+            band.setAttribute('height', '0.04');
+            band.setAttribute('depth', (w * 0.70).toFixed(3));
+            band.setAttribute('color', accentColor);
+            poster.appendChild(band);
+
+            // 标题线
+            const title = document.createElement('a-box');
+            title.setAttribute('position', `0 ${(h * 0.24).toFixed(3)} 0`);
+            title.setAttribute('width', '0.01');
+            title.setAttribute('height', '0.02');
+            title.setAttribute('depth', (w * 0.58).toFixed(3));
+            title.setAttribute('color', '#cfcfcf');
+            poster.appendChild(title);
+
+            // 底部两条文字线
+            const line1 = document.createElement('a-box');
+            line1.setAttribute('position', `0 ${(-h * 0.28).toFixed(3)} 0`);
+            line1.setAttribute('width', '0.01');
+            line1.setAttribute('height', '0.018');
+            line1.setAttribute('depth', (w * 0.62).toFixed(3));
+            line1.setAttribute('color', '#d7d7d7');
+            poster.appendChild(line1);
+
+            const line2 = document.createElement('a-box');
+            line2.setAttribute('position', `0 ${(-h * 0.36).toFixed(3)} 0`);
+            line2.setAttribute('width', '0.01');
+            line2.setAttribute('height', '0.018');
+            line2.setAttribute('depth', (w * 0.44).toFixed(3));
+            line2.setAttribute('color', '#dfdfdf');
+            poster.appendChild(line2);
+
+            scene.appendChild(poster);
+          }
+
+          function addCluster(side, zCenter, yCenter, scale = 1) {
+            const s = scale;
+            const items = [
+              [-0.56*s,  0.36*s, 0.72*s, 0.50*s, '#fffefb', '#ff8d7a', '#df3a28', -2],
+              [ 0.00*s,  0.42*s, 0.76*s, 0.54*s, '#ffffff', '#8ec5ff', '#1667d9',  1],
+              [ 0.52*s,  0.34*s, 0.70*s, 0.48*s, '#fffdfa', '#b8ef7a', '#3d9e32', -1],
+              [-0.50*s, -0.25*s, 0.74*s, 0.52*s, '#ffffff', '#ffd76a', '#d89a00',  1],
+              [ 0.02*s, -0.22*s, 0.72*s, 0.50*s, '#fffefc', '#d5a6ff', '#8b4ed8', -1],
+              [ 0.54*s, -0.25*s, 0.74*s, 0.52*s, '#ffffff', '#86f1ef', '#1d9e9b',  2],
+              [ 0.00*s, -0.82*s, 0.64*s, 0.46*s, '#fffefb', '#f7a0df', '#cc3e9d',  0]
+            ];
+            items.forEach(p => addPoster(side, zCenter + p[0], yCenter + p[1], p[2], p[3], p[4], p[5], p[6], p[7]));
+          }
+
+          // 只保留贴在墙面位置的彩色纸张，不再贴到窗户玻璃上
+          addCluster('left',  4.0, 2.95, 1.0);
+          addCluster('right', 4.0, 2.95, 1.0);
+        }
+      });
+    </script>
+  </a-entity>
+  <a-entity side-wall-posters></a-entity>
+
+  <!-- ================= 灯光与天花 ================= -->
+
+  <!-- 长条吊灯，参考照片里的矩形灯带 -->
+  <a-entity id="ceiling-lights">
+    <a-box position="0 6.85 -10" width="13" height="0.08" depth="0.16" color="#ffffff" light="type: point; intensity: 0.5; distance: 10"></a-box>
+    <a-box position="0 6.85 -6" width="13" height="0.08" depth="0.16" color="#ffffff" light="type: point; intensity: 0.5; distance: 10"></a-box>
+    <a-box position="0 6.85 -2" width="13" height="0.08" depth="0.16" color="#ffffff" light="type: point; intensity: 0.5; distance: 10"></a-box>
+    <a-box position="0 6.85 2" width="13" height="0.08" depth="0.16" color="#ffffff" light="type: point; intensity: 0.5; distance: 10"></a-box>
+    <a-box position="0 6.85 6" width="13" height="0.08" depth="0.16" color="#ffffff" light="type: point; intensity: 0.5; distance: 10"></a-box>
+    <a-box position="0 6.85 10" width="13" height="0.08" depth="0.16" color="#ffffff" light="type: point; intensity: 0.5; distance: 10"></a-box>
+  </a-entity>
+
+  <!-- 天花板长条分隔条：加宽加厚，所有长条灯都带黑色边框，让顶部结构更明显 -->
+  <a-entity id="ceiling-divider-bars">
+    <script>
+      AFRAME.registerComponent('ceiling-divider-bars', {
+        init: function () {
+          const scene = this.el;
+          const y = 6.81;
+          const lightZs = [-10, -6, -2, 2, 6, 10];
+          const dividerColor = '#1f1f1f';
+
+          function addBar(position, size) {
+            const bar = document.createElement('a-box');
+            bar.setAttribute('position', position);
+            bar.setAttribute('width', size[0]);
+            bar.setAttribute('height', size[1]);
+            bar.setAttribute('depth', size[2]);
+            bar.setAttribute('color', dividerColor);
+            bar.setAttribute('material', 'roughness: 0.55');
+            scene.appendChild(bar);
+          }
+
+          lightZs.forEach(z => {
+            // 每条灯前后两根长分隔条，原来很细，现在变宽变厚
+            addBar(`0 ${y} ${z - 0.34}`, [13.8, 0.07, 0.08]);
+            addBar(`0 ${y} ${z + 0.34}`, [13.8, 0.07, 0.08]);
+
+            // 左右端头加粗，形成完整的长方形边框
+            addBar(`-6.9 ${y} ${z}`, [0.08, 0.07, 0.72]);
+            addBar(`6.9 ${y} ${z}`, [0.08, 0.07, 0.72]);
+          });
+        }
+      });
+    </script>
+  </a-entity>
+  <a-entity ceiling-divider-bars></a-entity>
+
+  <!-- ================= 前方教学区 ================= -->
+
+  <!-- 投影幕布：改成白色幕布，上下黑色卷轴 -->
+  <a-entity id="front-projection-screen">
+    <a-box position="0 3.40 -13.72" width="6.20" height="2.52" depth="0.032"
+           color="#f4f4f1" material="roughness: 0.92; metalness: 0.01"></a-box>
+    <a-box position="0 4.72 -13.60" width="6.62" height="0.08" depth="0.10"
+           color="#161616" material="roughness: 0.56; metalness: 0.12"></a-box>
+    <a-box position="0 2.08 -13.60" width="6.62" height="0.08" depth="0.10"
+           color="#161616" material="roughness: 0.56; metalness: 0.12"></a-box>
+    <a-box position="-3.10 3.40 -13.59" width="0.03" height="2.48" depth="0.04" color="#d8d8d3"></a-box>
+    <a-box position="3.10 3.40 -13.59" width="0.03" height="2.48" depth="0.04" color="#d8d8d3"></a-box>
+  </a-entity>
+  <!-- 幕布右侧挂钟：更大一号，黑色边框、白色底盘、清晰黑色指针 -->
+  <a-entity id="screen-side-clock" position="4.78 3.40 -13.52">
+    <!-- 黑色边框 -->
+    <a-cylinder position="0 0 0" radius="0.48" height="0.065" rotation="90 0 0"
+                color="#111111" material="roughness: 0.86; metalness: 0.05"></a-cylinder>
+    <!-- 白色表盘 -->
+    <a-cylinder position="0 0 0.030" radius="0.392" height="0.013" rotation="90 0 0"
+                color="#ffffff" material="roughness: 0.98; metalness: 0"></a-cylinder>
+
+    <!-- 四个主刻度 -->
+    <a-box position="0 0.275 0.041" width="0.022" height="0.080" depth="0.012" color="#101010"></a-box>
+    <a-box position="0 -0.275 0.041" width="0.022" height="0.080" depth="0.012" color="#101010"></a-box>
+    <a-box position="0.275 0 0.041" width="0.080" height="0.022" depth="0.012" color="#101010"></a-box>
+    <a-box position="-0.275 0 0.041" width="0.080" height="0.022" depth="0.012" color="#101010"></a-box>
+
+    <!-- 其余小时刻度 -->
+    <a-box position="0.14 0.242 0.040" rotation="0 0 30" width="0.015" height="0.048" depth="0.010" color="#2a2a2a"></a-box>
+    <a-box position="0.242 0.14 0.040" rotation="0 0 60" width="0.015" height="0.048" depth="0.010" color="#2a2a2a"></a-box>
+    <a-box position="0.242 -0.14 0.040" rotation="0 0 120" width="0.015" height="0.048" depth="0.010" color="#2a2a2a"></a-box>
+    <a-box position="0.14 -0.242 0.040" rotation="0 0 150" width="0.015" height="0.048" depth="0.010" color="#2a2a2a"></a-box>
+    <a-box position="-0.14 -0.242 0.040" rotation="0 0 -150" width="0.015" height="0.048" depth="0.010" color="#2a2a2a"></a-box>
+    <a-box position="-0.242 -0.14 0.040" rotation="0 0 -120" width="0.015" height="0.048" depth="0.010" color="#2a2a2a"></a-box>
+    <a-box position="-0.242 0.14 0.040" rotation="0 0 -60" width="0.015" height="0.048" depth="0.010" color="#2a2a2a"></a-box>
+    <a-box position="-0.14 0.242 0.040" rotation="0 0 -30" width="0.015" height="0.048" depth="0.010" color="#2a2a2a"></a-box>
+
+    <!-- 指针 -->
+    <a-box position="-0.062 -0.052 0.050" rotation="0 0 50" width="0.165" height="0.024" depth="0.010" color="#111111"></a-box>
+    <a-box position="0.090 -0.118 0.051" rotation="0 0 -36" width="0.275" height="0.016" depth="0.010" color="#111111"></a-box>
+    <a-box position="0.006 0.113 0.052" rotation="0 0 4" width="0.008" height="0.250" depth="0.006" color="#444444"></a-box>
+    <a-cylinder position="0 0 0.056" radius="0.026" height="0.016" rotation="90 0 0" color="#101010"></a-cylinder>
+  </a-entity>
+
+  <!-- 讲台 -->
+  <a-box position="-4.7 0.65 -11.25" width="2.8" height="1.3" depth="1" color="#d6c1a5"></a-box>
+  <a-box position="-4.7 1.35 -11.25" width="2.8" height="0.12" depth="1.05" color="#efe1cf"></a-box>
+
+
+  <!-- 讲台旁补回小课桌：按之前正确版本恢复 -->
+  <a-entity position="-1.85 0 -11.2" rotation="0 90 0">
+    <a-box position="0 0.84 0" width="1.02" height="0.055" depth="2.08" color="#ecd8bd" material="src: #deskWoodTexture; roughness: 0.72; metalness: 0.01; repeat: 1.05 2.35"></a-box>
+    <a-box position="0 0.805 0" width="1.00" height="0.016" depth="2.04" color="#c59e70" material="roughness: 0.9"></a-box>
+    <a-box position="0 0.833 1.03" width="1.02" height="0.046" depth="0.03" color="#dfbf98" material="src: #deskWoodTexture; roughness: 0.78; metalness: 0.01; repeat: 0.8 0.25"></a-box>
+    <a-box position="0 0.833 -1.03" width="1.02" height="0.046" depth="0.03" color="#dfbf98" material="src: #deskWoodTexture; roughness: 0.78; metalness: 0.01; repeat: 0.8 0.25"></a-box>
+    <a-box position="-0.50 0.833 0" width="0.03" height="0.046" depth="2.02" color="#dfbf98" material="src: #deskWoodTexture; roughness: 0.78; metalness: 0.01; repeat: 0.25 2.1"></a-box>
+    <a-box position="0.50 0.833 0" width="0.03" height="0.046" depth="2.02" color="#dfbf98" material="src: #deskWoodTexture; roughness: 0.78; metalness: 0.01; repeat: 0.25 2.1"></a-box>
+    <a-box position="0 0.48 -0.87" width="0.84" height="0.42" depth="0.035" color="#dde1e6" material="roughness: 0.56; metalness: 0.24"></a-box>
+    <a-box position="0 0.68 -0.862" width="0.89" height="0.03" depth="0.05" color="#cbd1d8" material="roughness: 0.52; metalness: 0.28"></a-box>
+    <a-box position="0 0.28 -0.862" width="0.89" height="0.03" depth="0.05" color="#cbd1d8" material="roughness: 0.52; metalness: 0.28"></a-box>
+    <a-box position="-0.43 0.48 -0.862" width="0.03" height="0.42" depth="0.05" color="#cbd1d8" material="roughness: 0.52; metalness: 0.28"></a-box>
+    <a-box position="0.43 0.48 -0.862" width="0.03" height="0.42" depth="0.05" color="#cbd1d8" material="roughness: 0.52; metalness: 0.28"></a-box>
+    <a-box position="0 0.48 -0.855" width="0.76" height="0.02" depth="0.012" color="#b9c1c9"></a-box>
+    <a-box position="-0.42 0.43 0.84" width="0.048" height="0.78" depth="0.048" color="#f4f5f7" material="roughness: 0.42; metalness: 0.22"></a-box>
+    <a-box position="0.42 0.43 0.84" width="0.048" height="0.78" depth="0.048" color="#f4f5f7" material="roughness: 0.42; metalness: 0.22"></a-box>
+    <a-box position="-0.42 0.43 -0.84" width="0.048" height="0.78" depth="0.048" color="#f4f5f7" material="roughness: 0.42; metalness: 0.22"></a-box>
+    <a-box position="0.42 0.43 -0.84" width="0.048" height="0.78" depth="0.048" color="#f4f5f7" material="roughness: 0.42; metalness: 0.22"></a-box>
+    <a-box position="-0.42 0.08 0" width="0.058" height="0.03" depth="1.78" color="#f4f5f7" material="roughness: 0.42; metalness: 0.22"></a-box>
+    <a-box position="0.42 0.08 0" width="0.058" height="0.03" depth="1.78" color="#f4f5f7" material="roughness: 0.42; metalness: 0.22"></a-box>
+  </a-entity>
+
+  <!-- 讲台旁小课桌配套椅子：恢复原模型并补黑色靠背遮板 -->
+  <a-entity id="teacher-side-chair-anchor" position="-1.85 0 -12.18" rotation="0 0 0"></a-entity>
+
+  <!-- 黄色门 -->
+  <a-box position="-7.2 1.4 -13.65" width="1.45" height="2.8" depth="0.08" color="#c99717"></a-box>
+  <a-box position="7.2 1.4 -13.65" width="1.45" height="2.8" depth="0.08" color="#c99717"></a-box>
+
+  <!-- 门把手：贴在门表面，朝向教室一侧 -->
+  <a-cylinder position="-6.62 1.38 -13.57" radius="0.028" height="0.24" rotation="90 0 0" color="#1f1f1f" material="roughness: 0.4; metalness: 0.15"></a-cylinder>
+  <a-cylinder position="6.62 1.38 -13.57" radius="0.028" height="0.24" rotation="90 0 0" color="#1f1f1f" material="roughness: 0.4; metalness: 0.15"></a-cylinder>
+
+  <!-- 门把手底座 -->
+  <a-cylinder position="-6.62 1.38 -13.605" radius="0.042" height="0.02" rotation="90 0 0" color="#2b2b2b" material="roughness: 0.5; metalness: 0.18"></a-cylinder>
+  <a-cylinder position="6.62 1.38 -13.605" radius="0.042" height="0.02" rotation="90 0 0" color="#2b2b2b" material="roughness: 0.5; metalness: 0.18"></a-cylinder>
+  <!-- 左侧门口垃圾桶：加大并靠近左门口，进入教室就能看到 -->
+  <a-entity id="left-door-trash-bin">
+    <a-cylinder position="-7.16 0.36 -12.28" radius="0.24" height="0.72" color="#2c2c2c" material="roughness: 0.9; metalness: 0.03"></a-cylinder>
+    <a-ring position="-7.16 0.73 -12.28" radius-inner="0.17" radius-outer="0.25" rotation="90 0 0" color="#141414"></a-ring>
+    <a-cylinder position="-7.16 0.70 -12.28" radius="0.18" height="0.03" color="#0b0b0b" material="roughness: 0.95"></a-cylinder>
+  </a-entity>
+
+  <!-- 右侧门旁清洁角：垃圾桶挨着墙，旁边有扫帚和簸箕 -->
+  <a-entity id="right-door-cleaning-corner">
+    <!-- 大垃圾桶，贴右侧墙面 -->
+    <a-cylinder position="8.06 0.43 -11.95" radius="0.30" height="0.86" color="#2f2f2f"
+                material="roughness: 0.94; metalness: 0.03"></a-cylinder>
+    <a-ring position="8.06 0.86 -11.95" radius-inner="0.22" radius-outer="0.31" rotation="90 0 0"
+            color="#111111"></a-ring>
+    <a-cylinder position="8.06 0.82 -11.95" radius="0.23" height="0.028" color="#0b0b0b"
+                material="roughness: 0.96"></a-cylinder>
+
+    <!-- 两把扫帚，靠墙斜放 -->
+    <a-cylinder position="7.64 0.78 -11.78" radius="0.018" height="1.42" rotation="0 0 16" color="#9b744c"
+                material="roughness: 0.82; metalness: 0.02"></a-cylinder>
+    <a-cone position="7.48 0.16 -11.66" radius-bottom="0.19" radius-top="0.04" height="0.35" rotation="0 0 16"
+            color="#6d4b2c" material="roughness: 0.96"></a-cone>
+
+    <a-cylinder position="7.84 0.80 -11.58" radius="0.018" height="1.46" rotation="0 0 10" color="#a17a52"
+                material="roughness: 0.82; metalness: 0.02"></a-cylinder>
+    <a-cone position="7.72 0.17 -11.48" radius-bottom="0.18" radius-top="0.04" height="0.34" rotation="0 0 10"
+            color="#725030" material="roughness: 0.96"></a-cone>
+
+    <!-- 簸箕 -->
+    <a-box position="7.50 0.06 -11.36" width="0.38" height="0.05" depth="0.28" color="#969696"
+           material="roughness: 0.88; metalness: 0.12"></a-box>
+    <a-cylinder position="7.67 0.62 -11.36" radius="0.012" height="1.10" rotation="0 0 -4" color="#9a9a9a"
+                material="roughness: 0.80; metalness: 0.12"></a-cylinder>
+  </a-entity>
+
+
+
+  <!-- 吊装投影仪 -->
+  <a-cylinder position="0 6.55 -7" radius="0.025" height="1.25" color="#333"></a-cylinder>
+  <a-box position="0 5.85 -7" width="0.75" height="0.25" depth="0.55" color="#e8e8e8"></a-box>
+  <a-sphere position="0 5.84 -7.3" radius="0.08" color="#448cff" light="type: point; intensity: 0.35; distance: 5"></a-sphere>
+
+  <!-- ================= 桌椅组件 ================= -->
+
+  <!-- ================= 桌椅组件：改为照片中的拼桌 / 错位布局 ================= -->
+
+<!-- ================= 桌椅组件：三竖排六横排 + 每组两张桌 + 六张椅子 ================= -->
+
+<!-- ================= 桌椅组件：三竖排六横排 + 每组两桌六椅 ================= -->
+
+<script>
+  // =========================
+  // GLB 椅子材质优化：更接近照片中的黑色塑料质感
+  // =========================
+  AFRAME.registerComponent('chair-plastic-material', {
+    init: function () {
+      const el = this.el;
+
+      el.addEventListener('model-loaded', () => {
+        const mesh = el.getObject3D('mesh');
+        if (!mesh) return;
+
+        mesh.traverse((node) => {
+          if (!node.isMesh) return;
+
+          // 用更接近黑色塑料的材质覆盖原材质
+          const plasticMat = new THREE.MeshPhysicalMaterial({
+            color: new THREE.Color('#111111'),
+            roughness: 0.42,
+            metalness: 0.03,
+            clearcoat: 0.18,
+            clearcoatRoughness: 0.36,
+            sheen: 0.08
+          });
+
+          // 如果原模型自带纹理，尽量保留
+          if (node.material) {
+            if (node.material.map) plasticMat.map = node.material.map;
+            if (node.material.normalMap) plasticMat.normalMap = node.material.normalMap;
+            if (node.material.roughnessMap) plasticMat.roughnessMap = node.material.roughnessMap;
+            if (node.material.aoMap) plasticMat.aoMap = node.material.aoMap;
+          }
+
+          node.material = plasticMat;
+          node.castShadow = true;
+          node.receiveShadow = false;
+        });
+      });
+    }
+  });
+
+  AFRAME.registerComponent('classroom-furniture', {
+    init: function () {
+      const scene = this.el;
+
+      // =========================
+      // 计算椅子面向桌子的角度
+      // 当前椅子模型的正面是局部 -Z 方向
+      // =========================
+      function getChairRotationY(chairX, chairZ, targetX, targetZ) {
+        const dx = targetX - chairX;
+        const dz = targetZ - chairZ;
+        return THREE.MathUtils.radToDeg(Math.atan2(-dx, -dz));
+      }
+
+      // =========================
+      // 创建单张长方形桌子
+      // 两张桌子在一组里左右拼接
+      // =========================
+      function createSingleDesk(parent, localX, localZ) {
+        const desk = document.createElement('a-entity');
+        desk.setAttribute('position', `${localX} 0 ${localZ}`);
+
+        // =========================
+        // 参考照片细化课桌：
+        // 1) 浅木色桌面 + 更清晰木纹
+        // 2) 更精致的桌面包边与拼缝
+        // 3) 更细化的浅灰金属挡板与穿孔
+        // 4) 更接近照片的白色金属桌腿 / 横梁 / 脚轮
+        // =========================
+
+        const metalWhite = '#f4f5f7';
+        const metalLight = '#dde1e6';
+        const metalMid = '#cbd1d8';
+        const metalDark = '#aab2bb';
+
+        // 桌面主板
+        const top = document.createElement('a-box');
+        top.setAttribute('position', '0 0.84 0');
+        top.setAttribute('width', '1.02');
+        top.setAttribute('height', '0.055');
+        top.setAttribute('depth', '2.08');
+        top.setAttribute('color', '#ecd8bd');
+        top.setAttribute('material', 'src: #deskWoodTexture; roughness: 0.72; metalness: 0.01; repeat: 1.05 2.35');
+        desk.appendChild(top);
+
+        // 桌面下层压边
+        const topUnder = document.createElement('a-box');
+        topUnder.setAttribute('position', '0 0.805 0');
+        topUnder.setAttribute('width', '1.00');
+        topUnder.setAttribute('height', '0.016');
+        topUnder.setAttribute('depth', '2.04');
+        topUnder.setAttribute('color', '#c59e70');
+        topUnder.setAttribute('material', 'roughness: 0.9');
+        desk.appendChild(topUnder);
+
+        // 桌面四边收口
+        const edgeFront = document.createElement('a-box');
+        edgeFront.setAttribute('position', '0 0.833 1.03');
+        edgeFront.setAttribute('width', '1.02');
+        edgeFront.setAttribute('height', '0.046');
+        edgeFront.setAttribute('depth', '0.03');
+        edgeFront.setAttribute('color', '#dfbf98');
+        edgeFront.setAttribute('material', 'src: #deskWoodTexture; roughness: 0.78; metalness: 0.01; repeat: 0.8 0.25');
+        desk.appendChild(edgeFront);
+
+        const edgeBack = document.createElement('a-box');
+        edgeBack.setAttribute('position', '0 0.833 -1.03');
+        edgeBack.setAttribute('width', '1.02');
+        edgeBack.setAttribute('height', '0.046');
+        edgeBack.setAttribute('depth', '0.03');
+        edgeBack.setAttribute('color', '#dfbf98');
+        edgeBack.setAttribute('material', 'src: #deskWoodTexture; roughness: 0.78; metalness: 0.01; repeat: 0.8 0.25');
+        desk.appendChild(edgeBack);
+
+        const edgeLeft = document.createElement('a-box');
+        edgeLeft.setAttribute('position', '-0.50 0.833 0');
+        edgeLeft.setAttribute('width', '0.03');
+        edgeLeft.setAttribute('height', '0.046');
+        edgeLeft.setAttribute('depth', '2.02');
+        edgeLeft.setAttribute('color', '#dfbf98');
+        edgeLeft.setAttribute('material', 'src: #deskWoodTexture; roughness: 0.78; metalness: 0.01; repeat: 0.25 2.1');
+        desk.appendChild(edgeLeft);
+
+        const edgeRight = document.createElement('a-box');
+        edgeRight.setAttribute('position', '0.50 0.833 0');
+        edgeRight.setAttribute('width', '0.03');
+        edgeRight.setAttribute('height', '0.046');
+        edgeRight.setAttribute('depth', '2.02');
+        edgeRight.setAttribute('color', '#dfbf98');
+        edgeRight.setAttribute('material', 'src: #deskWoodTexture; roughness: 0.78; metalness: 0.01; repeat: 0.25 2.1');
+        desk.appendChild(edgeRight);
+
+
+        // 金属挡板主体
+        const panel = document.createElement('a-box');
+        panel.setAttribute('position', '0 0.48 -0.87');
+        panel.setAttribute('width', '0.84');
+        panel.setAttribute('height', '0.42');
+        panel.setAttribute('depth', '0.035');
+        panel.setAttribute('color', metalLight);
+        panel.setAttribute('material', 'roughness: 0.56; metalness: 0.24');
+        desk.appendChild(panel);
+
+        // 挡板边框：上、下、左、右
+        const panelTop = document.createElement('a-box');
+        panelTop.setAttribute('position', '0 0.68 -0.862');
+        panelTop.setAttribute('width', '0.89');
+        panelTop.setAttribute('height', '0.03');
+        panelTop.setAttribute('depth', '0.05');
+        panelTop.setAttribute('color', metalMid);
+        panelTop.setAttribute('material', 'roughness: 0.52; metalness: 0.28');
+        desk.appendChild(panelTop);
+
+        const panelBottom = document.createElement('a-box');
+        panelBottom.setAttribute('position', '0 0.28 -0.862');
+        panelBottom.setAttribute('width', '0.89');
+        panelBottom.setAttribute('height', '0.03');
+        panelBottom.setAttribute('depth', '0.05');
+        panelBottom.setAttribute('color', metalMid);
+        panelBottom.setAttribute('material', 'roughness: 0.52; metalness: 0.28');
+        desk.appendChild(panelBottom);
+
+        const panelLeft = document.createElement('a-box');
+        panelLeft.setAttribute('position', '-0.43 0.48 -0.862');
+        panelLeft.setAttribute('width', '0.03');
+        panelLeft.setAttribute('height', '0.42');
+        panelLeft.setAttribute('depth', '0.05');
+        panelLeft.setAttribute('color', metalMid);
+        panelLeft.setAttribute('material', 'roughness: 0.52; metalness: 0.28');
+        desk.appendChild(panelLeft);
+
+        const panelRight = document.createElement('a-box');
+        panelRight.setAttribute('position', '0.43 0.48 -0.862');
+        panelRight.setAttribute('width', '0.03');
+        panelRight.setAttribute('height', '0.42');
+        panelRight.setAttribute('depth', '0.05');
+        panelRight.setAttribute('color', metalMid);
+        panelRight.setAttribute('material', 'roughness: 0.52; metalness: 0.28');
+        desk.appendChild(panelRight);
+
+        // 挡板中部轻微压槽
+        const panelRib = document.createElement('a-box');
+        panelRib.setAttribute('position', '0 0.48 -0.855');
+        panelRib.setAttribute('width', '0.76');
+        panelRib.setAttribute('height', '0.02');
+        panelRib.setAttribute('depth', '0.012');
+        panelRib.setAttribute('color', '#b9c1c9');
+        desk.appendChild(panelRib);
+
+        // 挡板小孔：三排更细密长孔
+        for (let row = 0; row < 3; row++) {
+          const y = 0.58 - row * 0.10;
+          for (let i = -0.30; i <= 0.30; i += 0.085) {
+            const slot = document.createElement('a-box');
+            slot.setAttribute('position', `${i.toFixed(3)} ${y.toFixed(2)} -0.886`);
+            slot.setAttribute('width', '0.038');
+            slot.setAttribute('height', '0.010');
+            slot.setAttribute('depth', '0.010');
+            slot.setAttribute('color', metalDark);
+            desk.appendChild(slot);
+          }
+        }
+
+        // 桌腿数据
+        const legX = 0.42;
+        const legZFront = 0.84;
+        const legZBack = -0.84;
+
+        const legData = [
+          [-legX, legZFront],
+          [legX, legZFront],
+          [-legX, legZBack],
+          [legX, legZBack]
+        ];
+
+        legData.forEach(p => {
+          const leg = document.createElement('a-box');
+          leg.setAttribute('position', `${p[0]} 0.43 ${p[1]}`);
+          leg.setAttribute('width', '0.048');
+          leg.setAttribute('height', '0.78');
+          leg.setAttribute('depth', '0.048');
+          leg.setAttribute('color', metalWhite);
+          leg.setAttribute('material', 'roughness: 0.42; metalness: 0.22');
+          desk.appendChild(leg);
+
+          // 桌腿顶端连接块
+          const legCap = document.createElement('a-box');
+          legCap.setAttribute('position', `${p[0]} 0.79 ${p[1]}`);
+          legCap.setAttribute('width', '0.07');
+          legCap.setAttribute('height', '0.025');
+          legCap.setAttribute('depth', '0.07');
+          legCap.setAttribute('color', '#d9dde2');
+          legCap.setAttribute('material', 'roughness: 0.5; metalness: 0.25');
+          desk.appendChild(legCap);
+
+          // 脚轮支杆
+          const casterStem = document.createElement('a-box');
+          casterStem.setAttribute('position', `${p[0]} 0.085 ${p[1]}`);
+          casterStem.setAttribute('width', '0.016');
+          casterStem.setAttribute('height', '0.075');
+          casterStem.setAttribute('depth', '0.016');
+          casterStem.setAttribute('color', '#cfd5dc');
+          casterStem.setAttribute('material', 'roughness: 0.48; metalness: 0.25');
+          desk.appendChild(casterStem);
+
+          // 轮子
+          const wheel = document.createElement('a-cylinder');
+          wheel.setAttribute('position', `${p[0]} 0.03 ${p[1]}`);
+          wheel.setAttribute('rotation', '90 0 0');
+          wheel.setAttribute('radius', '0.043');
+          wheel.setAttribute('height', '0.028');
+          wheel.setAttribute('color', '#2c2c2c');
+          wheel.setAttribute('material', 'roughness: 0.55; metalness: 0.12');
+          desk.appendChild(wheel);
+
+          // 轮子中心盖
+          const wheelCap = document.createElement('a-cylinder');
+          wheelCap.setAttribute('position', `${p[0]} 0.03 ${p[1]}`);
+          wheelCap.setAttribute('rotation', '90 0 0');
+          wheelCap.setAttribute('radius', '0.018');
+          wheelCap.setAttribute('height', '0.032');
+          wheelCap.setAttribute('color', '#c9ced4');
+          wheelCap.setAttribute('material', 'roughness: 0.42; metalness: 0.3');
+          desk.appendChild(wheelCap);
+        });
+
+        // 左右底部横向脚架
+        const leftFoot = document.createElement('a-box');
+        leftFoot.setAttribute('position', '-0.42 0.08 0');
+        leftFoot.setAttribute('width', '0.058');
+        leftFoot.setAttribute('height', '0.03');
+        leftFoot.setAttribute('depth', '1.78');
+        leftFoot.setAttribute('color', metalWhite);
+        leftFoot.setAttribute('material', 'roughness: 0.42; metalness: 0.22');
+        desk.appendChild(leftFoot);
+
+        const rightFoot = document.createElement('a-box');
+        rightFoot.setAttribute('position', '0.42 0.08 0');
+        rightFoot.setAttribute('width', '0.058');
+        rightFoot.setAttribute('height', '0.03');
+        rightFoot.setAttribute('depth', '1.78');
+        rightFoot.setAttribute('color', metalWhite);
+        rightFoot.setAttribute('material', 'roughness: 0.42; metalness: 0.22');
+        desk.appendChild(rightFoot);
+
+        // 桌面下方纵向连接杆
+        const sideRailLeft = document.createElement('a-box');
+        sideRailLeft.setAttribute('position', '-0.42 0.70 0');
+        sideRailLeft.setAttribute('width', '0.04');
+        sideRailLeft.setAttribute('height', '0.035');
+        sideRailLeft.setAttribute('depth', '1.72');
+        sideRailLeft.setAttribute('color', '#eceff2');
+        sideRailLeft.setAttribute('material', 'roughness: 0.44; metalness: 0.22');
+        desk.appendChild(sideRailLeft);
+
+        const sideRailRight = document.createElement('a-box');
+        sideRailRight.setAttribute('position', '0.42 0.70 0');
+        sideRailRight.setAttribute('width', '0.04');
+        sideRailRight.setAttribute('height', '0.035');
+        sideRailRight.setAttribute('depth', '1.72');
+        sideRailRight.setAttribute('color', '#eceff2');
+        sideRailRight.setAttribute('material', 'roughness: 0.44; metalness: 0.22');
+        desk.appendChild(sideRailRight);
+
+        // 前后横梁
+        const frontBeam = document.createElement('a-box');
+        frontBeam.setAttribute('position', '0 0.70 0.84');
+        frontBeam.setAttribute('width', '0.78');
+        frontBeam.setAttribute('height', '0.035');
+        frontBeam.setAttribute('depth', '0.045');
+        frontBeam.setAttribute('color', '#eef1f4');
+        frontBeam.setAttribute('material', 'roughness: 0.44; metalness: 0.22');
+        desk.appendChild(frontBeam);
+
+        const backBeam = document.createElement('a-box');
+        backBeam.setAttribute('position', '0 0.70 -0.84');
+        backBeam.setAttribute('width', '0.78');
+        backBeam.setAttribute('height', '0.035');
+        backBeam.setAttribute('depth', '0.045');
+        backBeam.setAttribute('color', '#eef1f4');
+        backBeam.setAttribute('material', 'roughness: 0.44; metalness: 0.22');
+        desk.appendChild(backBeam);
+
+        parent.appendChild(desk);
+      }
+
+      // =========================
+      // 创建一组桌子：两张长方形桌子并排拼接
+      // 参考你画的图，中间两张桌子竖向摆放
+      // =========================
+      function createDeskGroup(x, z, index) {
+        const group = document.createElement('a-entity');
+        group.setAttribute('position', `${x} 0 ${z}`);
+
+        // 左右两张桌子
+        createSingleDesk(group, -0.55, 0);
+        createSingleDesk(group, 0.55, 0);
+
+
+        // 适当添加电脑
+        if (index % 4 === 0) {
+          createLaptop(group, -0.30, -0.10);
+        }
+
+        // 适当添加水瓶
+        if (index % 3 === 0) {
+          createBottle(group, 0.45, 0.45);
+        }
+
+        scene.appendChild(group);
+
+        // 每组桌子周围放四张椅子
+        createSixChairsAroundGroup(x, z);
+      }
+
+      // =========================
+      // 创建笔记本电脑
+      // =========================
+      function createLaptop(parent, localX, localZ) {
+        const base = document.createElement('a-box');
+        base.setAttribute('position', `${localX} 0.925 ${localZ}`);
+        base.setAttribute('width', '0.42');
+        base.setAttribute('height', '0.025');
+        base.setAttribute('depth', '0.28');
+        base.setAttribute('color', '#5e6770');
+        base.setAttribute('material', 'roughness: 0.42; metalness: 0.18');
+        parent.appendChild(base);
+
+        const screen = document.createElement('a-box');
+        screen.setAttribute('position', `${localX} 1.11 ${localZ - 0.16}`);
+        screen.setAttribute('rotation', '-16 0 0');
+        screen.setAttribute('width', '0.42');
+        screen.setAttribute('height', '0.28');
+        screen.setAttribute('depth', '0.026');
+        screen.setAttribute('color', '#1e2c36');
+        screen.setAttribute('material', 'roughness: 0.5; metalness: 0.05');
+        parent.appendChild(screen);
+
+        const display = document.createElement('a-plane');
+        display.setAttribute('position', `${localX} 1.11 ${localZ - 0.178}`);
+        display.setAttribute('rotation', '-16 0 0');
+        display.setAttribute('width', '0.34');
+        display.setAttribute('height', '0.20');
+        display.setAttribute('color', '#b9e3f4');
+        display.setAttribute('material', 'roughness: 0.35; metalness: 0.02');
+        parent.appendChild(display);
+      }
+
+      // =========================
+      // 创建水瓶
+      // =========================
+      function createBottle(parent, localX, localZ) {
+        const bottle = document.createElement('a-cylinder');
+        bottle.setAttribute('position', `${localX} 1.15 ${localZ}`);
+        bottle.setAttribute('radius', '0.08');
+        bottle.setAttribute('height', '0.45');
+        bottle.setAttribute('color', '#e8f3f8');
+        bottle.setAttribute('material', 'opacity: 0.65; transparent: true');
+        parent.appendChild(bottle);
+
+        const cap = document.createElement('a-cylinder');
+        cap.setAttribute('position', `${localX} 1.42 ${localZ}`);
+        cap.setAttribute('radius', '0.07');
+        cap.setAttribute('height', '0.08');
+        cap.setAttribute('color', '#d9362f');
+        parent.appendChild(cap);
+      }
+
+      // =========================
+      // 创建椅子：保持原来椅子模型的形态和原始镂空
+      // 不再额外添加任何挡板、塞片或方块
+      // =========================
+      function appendFilledOriginalChair(chair) {
+        const model = document.createElement('a-entity');
+        model.setAttribute('gltf-model', '#chairModel');
+        model.setAttribute('position', '-10.11 0 6.12');
+        model.setAttribute('scale', '0.03 0.03 0.03');
+        model.setAttribute('shadow', 'cast: true; receive: false');
+        model.setAttribute('chair-plastic-material', '');
+        chair.appendChild(model);
+      }
+
+      function createChairWithRotation(chairX, chairZ, rotY) {
+        const chair = document.createElement('a-entity');
+        chair.setAttribute('position', `${chairX} 0 ${chairZ}`);
+        chair.setAttribute('rotation', `0 ${rotY + 180} 0`);
+        appendFilledOriginalChair(chair);
+        scene.appendChild(chair);
+      }
+
+      // 让椅子自动面向桌子中心
+      function createChairFacingDesk(chairX, chairZ, targetX, targetZ) {
+        const rotY = getChairRotationY(chairX, chairZ, targetX, targetZ);
+        createChairWithRotation(chairX, chairZ, rotY);
+      }
+
+      // =========================
+      // 每组桌子六张椅子：
+      // 上边两把、下边两把、左边一把、右边一把
+      // 所有椅子全部朝向桌子中心
+      // =========================
+      function createSixChairsAroundGroup(groupX, groupZ) {
+        const chairPositions = [
+          [groupX - 0.58, groupZ - 1.32],
+          [groupX + 0.58, groupZ - 1.32],
+          [groupX - 0.58, groupZ + 1.32],
+          [groupX + 0.58, groupZ + 1.32],
+          [groupX - 1.42, groupZ],
+          [groupX + 1.42, groupZ]
+        ];
+
+        chairPositions.forEach(pos => {
+          createChairFacingDesk(pos[0], pos[1], groupX, groupZ);
+        });
+      }
+
+      // =========================
+      // 教室整体桌椅布局
+      // 三竖排 × 六横排
+      // 3列 × 6行 = 18组桌椅
+      // =========================
+
+const xColumns = [-5.15, 0, 5.15];
+const zRows = [-7.40, -3.30, 0.80, 4.90, 9.00];
+
+let index = 0;
+zRows.forEach(z => {
+  xColumns.forEach(x => {
+    createDeskGroup(x, z, index);
+    index++;
+  });
+});
+
+// 讲台旁边的小桌子补一把同款椅子
+const teacherChairAnchor = document.getElementById('teacher-side-chair-anchor');
+if (teacherChairAnchor) {
+  teacherChairAnchor.setAttribute('rotation', '0 0 0');
+  appendFilledOriginalChair(teacherChairAnchor);
+}
+    }
+  });
+</script>
+
+<a-entity classroom-furniture></a-entity>
+
+  <!-- ================= 墙面细节 ================= -->
+
+
+    <!-- 前墙小纸张阵列 -->
+    <a-plane position="3.8 2.5 -13.58" width="0.35" height="0.45" color="#ffffff"></a-plane>
+    <a-plane position="4.25 2.5 -13.58" width="0.35" height="0.45" color="#ffffff"></a-plane>
+    <a-plane position="4.7 2.5 -13.58" width="0.35" height="0.45" color="#ffffff"></a-plane>
+    <a-plane position="5.15 2.5 -13.58" width="0.35" height="0.45" color="#ffffff"></a-plane>
+  </a-entity>
+
+  <!-- 后墙两侧角落空调：再次整体放大，底部仍贴地 -->
+  <a-box position="-7.95 1.325 13.28" width="0.78" height="2.65" depth="0.58" color="#f4f4f4"></a-box>
+  <a-box position="7.95 1.325 13.28" width="0.78" height="2.65" depth="0.58" color="#f4f4f4"></a-box>
+
+  <!-- 空调正面灰色出风口/显示面板：同步放大 -->
+  <a-box position="-7.95 2.22 12.985" width="0.54" height="0.16" depth="0.03" color="#cccccc"></a-box>
+  <a-box position="7.95 2.22 12.985" width="0.54" height="0.16" depth="0.03" color="#cccccc"></a-box>
+
+  <!-- 空调下方横向风口细节 -->
+  <a-box position="-7.95 1.88 12.97" width="0.60" height="0.045" depth="0.028" color="#b8b8b8"></a-box>
+  <a-box position="-7.95 1.70 12.97" width="0.60" height="0.045" depth="0.028" color="#b8b8b8"></a-box>
+  <a-box position="7.95 1.88 12.97" width="0.60" height="0.045" depth="0.028" color="#b8b8b8"></a-box>
+  <a-box position="7.95 1.70 12.97" width="0.60" height="0.045" depth="0.028" color="#b8b8b8"></a-box>
+
+  <!-- 两侧窗户中间空调：再次整体放大，底部仍贴地 -->
+  <a-box position="-8.42 1.325 -4" width="0.56" height="2.65" depth="0.76" color="#f4f4f4"></a-box>
+  <a-box position="8.42 1.325 -4" width="0.56" height="2.65" depth="0.76" color="#f4f4f4"></a-box>
+
+  <!-- 侧墙空调灰色显示/出风面板：同步放大并贴在表面 -->
+  <a-box position="-8.115 2.22 -4" width="0.028" height="0.16" depth="0.54" color="#cccccc"></a-box>
+  <a-box position="8.115 2.22 -4" width="0.028" height="0.16" depth="0.54" color="#cccccc"></a-box>
+
+  <!-- 侧墙空调横向风口细节 -->
+  <a-box position="-8.11 1.88 -4" width="0.024" height="0.045" depth="0.60" color="#b8b8b8"></a-box>
+  <a-box position="-8.11 1.70 -4" width="0.024" height="0.045" depth="0.60" color="#b8b8b8"></a-box>
+  <a-box position="8.11 1.88 -4" width="0.024" height="0.045" depth="0.60" color="#b8b8b8"></a-box>
+  <a-box position="8.11 1.70 -4" width="0.024" height="0.045" depth="0.60" color="#b8b8b8"></a-box>
+
+
+
+
+  <!-- 场景说明文字 -->
+  <a-text 
+    value="VR Classroom Scene" 
+    position="-7.8 6.6 12.5" 
+    rotation="0 180 0"
+    color="#333" 
+    width="5">
+  </a-text>
+
+</a-scene>
+
+<script>
+  (function () {
+    const btn = document.getElementById('gogglesVRBtn');
+    const badge = document.getElementById('vrModeBadge');
+    const scene = document.querySelector('a-scene');
+
+    if (!btn || !scene) return;
+
+    async function requestOrientationPermission() {
+      if (typeof DeviceOrientationEvent !== 'undefined' &&
+          typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try {
+          const result = await DeviceOrientationEvent.requestPermission();
+          return result === 'granted';
+        } catch (e) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    btn.addEventListener('click', async function () {
+      await requestOrientationPermission();
+
+      if (screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock('landscape').catch(function () {});
+      }
+
+      if (scene.is && scene.is('vr-mode')) {
+        if (scene.exitVR) scene.exitVR();
+        return;
+      }
+
+      if (scene.enterVR) {
+        scene.enterVR();
+      } else {
+        alert('当前浏览器不支持进入眼镜 VR，请换 Safari/Chrome 或支持 WebXR 的浏览器测试。');
+      }
+    });
+
+    scene.addEventListener('enter-vr', function () {
+      btn.textContent = '退出眼镜 VR';
+      btn.classList.add('enabled');
+      if (badge) {
+        badge.querySelector('strong').textContent = '已进入眼镜 VR';
+        badge.querySelector('span').textContent = '现在应为双眼/眼镜视角，可放进 VR 眼镜观看';
+      }
+    });
+
+    scene.addEventListener('exit-vr', function () {
+      btn.textContent = '进入眼镜 VR';
+      btn.classList.remove('enabled');
+      if (badge) {
+        badge.querySelector('strong').textContent = '眼镜 VR 模式';
+        badge.querySelector('span').textContent = '点击右下角按钮进入双眼/眼镜视角；相机已避开后排黑影';
+      }
+    });
+  })();
+</script>
+
+</body>
+</html>

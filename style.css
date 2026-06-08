@@ -1,0 +1,65 @@
+body {
+  margin: 0;
+  overflow: hidden;
+  background: black;
+}
+
+canvas {
+  display: block;
+}
+
+
+/* 明显 VR 入口提示：只属于网页 UI，不改变教室模型、灯光或亮度 */
+
+
+/* 稳定 VR 视角入口：不触发双眼畸变黑影，只保留手机方向视角 */
+
+
+/* 眼镜 VR 入口：点击后调用 A-Frame scene.enterVR() 进入双眼/眼镜模式 */
+.vr-mode-badge {
+  position: fixed;
+  left: 16px;
+  top: 16px;
+  z-index: 9999;
+  max-width: 350px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.58);
+  color: #ffffff;
+  font-family: Arial, "Microsoft YaHei", sans-serif;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+
+.vr-mode-badge strong {
+  display: block;
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+
+.vr-mode-badge span {
+  display: block;
+  font-size: 12px;
+  line-height: 1.35;
+  opacity: 0.92;
+}
+
+.goggles-vr-btn {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 9999;
+  border: 0;
+  border-radius: 999px;
+  padding: 12px 16px;
+  background: rgba(20, 20, 20, 0.88);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+}
+
+.goggles-vr-btn.enabled {
+  background: rgba(28, 120, 68, 0.94);
+}
